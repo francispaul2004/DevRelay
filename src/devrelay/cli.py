@@ -12,7 +12,7 @@ import tempfile
 from . import __version__
 from .config import ConfigurationError, load_config
 from .git import GitRepositoryError, capture_snapshot, repository_root
-from .render import render_json, render_markdown
+from .render import render_json, render_markdown, render_snapshot_comparison
 from .verify import run_verification_commands
 
 
@@ -61,6 +61,12 @@ def _parser() -> argparse.ArgumentParser:
         metavar="HOURS",
         help="Maximum handoff age in hours (default: 24).",
     )
+
+    compare = commands.add_parser(
+        "compare", help="Explain changes between two JSON handoffs."
+    )
+    compare.add_argument("before", help="Path to the earlier JSON handoff.")
+    compare.add_argument("after", help="Path to the later JSON handoff.")
     return parser
 
 
@@ -80,14 +86,8 @@ def _atomic_write(destination: Path, content: str) -> None:
 
 
 def _captured_at(handoff: Path) -> datetime:
-    try:
-        payload = json.loads(handoff.read_text(encoding="utf-8"))
-    except OSError as error:
-        raise HandoffCheckError(f"Unable to read handoff: {handoff}") from error
-    except json.JSONDecodeError as error:
-        raise HandoffCheckError("Handoff is not valid JSON") from error
-
-    captured_at = payload.get("captured_at") if isinstance(payload, dict) else None
+    payload = _read_handoff(handoff)
+    captured_at = payload.get("captured_at")
     if not isinstance(captured_at, str):
         raise HandoffCheckError("Handoff does not contain a captured_at timestamp")
     try:
@@ -97,6 +97,18 @@ def _captured_at(handoff: Path) -> datetime:
     if timestamp.tzinfo is None:
         raise HandoffCheckError("Handoff captured_at timestamp must include a timezone")
     return timestamp.astimezone(timezone.utc)
+
+
+def _read_handoff(handoff: Path) -> dict[str, object]:
+    try:
+        payload = json.loads(handoff.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise HandoffCheckError(f"Unable to read handoff: {handoff}") from error
+    except json.JSONDecodeError as error:
+        raise HandoffCheckError("Handoff is not valid JSON") from error
+    if not isinstance(payload, dict):
+        raise HandoffCheckError("Handoff must be a JSON object")
+    return payload
 
 
 def _check_handoff(handoff: Path, max_age_hours: float) -> int:
@@ -130,6 +142,16 @@ def main(arguments: list[str] | None = None) -> int:
         except HandoffCheckError as error:
             print(f"devrelay: {error}", file=sys.stderr)
             return 2
+
+    if options.command == "compare":
+        try:
+            before = _read_handoff(Path(options.before))
+            after = _read_handoff(Path(options.after))
+        except HandoffCheckError as error:
+            print(f"devrelay: {error}", file=sys.stderr)
+            return 2
+        sys.stdout.write(render_snapshot_comparison(before, after))
+        return 0
 
     if options.recent is not None and options.recent < 0:
         parser.error("--recent must be zero or greater")

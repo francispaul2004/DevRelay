@@ -24,6 +24,7 @@ PYTHONPATH=src python3 -m devrelay snapshot --repo . --format json
 PYTHONPATH=src python3 -m devrelay snapshot --repo . --output HANDOFF.md
 PYTHONPATH=src python3 -m devrelay snapshot --repo . --next-action "Review tests"
 PYTHONPATH=src python3 -m devrelay check handoff.json --max-age 24
+PYTHONPATH=src python3 -m devrelay compare before.json handoff.json
 ```
 
 For an editable installation:
@@ -80,6 +81,15 @@ number of hours.
 ```bash
 PYTHONPATH=src python3 -m devrelay snapshot --repo . --format json --output handoff.json
 PYTHONPATH=src python3 -m devrelay check handoff.json --max-age 8
+```
+
+## Comparing handoffs
+
+Use `compare` with two JSON snapshots to see changes in repository context,
+working-tree entries, next actions, and recent commits:
+
+```bash
+PYTHONPATH=src python3 -m devrelay compare earlier-handoff.json later-handoff.json
 ```
 
 ## TODO and FIXME markers
