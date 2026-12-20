@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 
 from .models import RepositorySnapshot
 
@@ -11,6 +12,97 @@ def render_json(snapshot: RepositorySnapshot) -> str:
     """Render a stable, machine-readable snapshot."""
 
     return json.dumps(snapshot.to_dict(), indent=2, ensure_ascii=False) + "\n"
+
+
+def _display(value: object) -> str:
+    return "none" if value is None else str(value)
+
+
+def _changes(snapshot: Mapping[str, object]) -> dict[str, str]:
+    changes = snapshot.get("changes", [])
+    if not isinstance(changes, list):
+        return {}
+    return {
+        change["path"]: change["status"]
+        for change in changes
+        if isinstance(change, dict)
+        and isinstance(change.get("path"), str)
+        and isinstance(change.get("status"), str)
+    }
+
+
+def _string_list(snapshot: Mapping[str, object], field: str) -> set[str]:
+    values = snapshot.get(field, [])
+    return {value for value in values if isinstance(value, str)} if isinstance(values, list) else set()
+
+
+def _commits(snapshot: Mapping[str, object]) -> list[tuple[str, str]]:
+    commits = snapshot.get("recent_commits", [])
+    if not isinstance(commits, list):
+        return []
+    return [
+        (commit["short_hash"], commit["subject"])
+        for commit in commits
+        if isinstance(commit, dict)
+        and isinstance(commit.get("short_hash"), str)
+        and isinstance(commit.get("subject"), str)
+    ]
+
+
+def render_snapshot_comparison(
+    before: Mapping[str, object], after: Mapping[str, object]
+) -> str:
+    """Render a readable summary of differences between JSON handoffs."""
+
+    lines = ["# Snapshot comparison", ""]
+    changes_found = False
+    for field, label in (
+        ("repository_name", "Repository"),
+        ("branch", "Branch"),
+        ("head", "HEAD"),
+        ("upstream", "Upstream"),
+        ("ahead", "Commits ahead"),
+        ("behind", "Commits behind"),
+    ):
+        previous, current = before.get(field), after.get(field)
+        if previous != current:
+            lines.append(f"- {label}: `{_display(previous)}` → `{_display(current)}`")
+            changes_found = True
+
+    previous_changes, current_changes = _changes(before), _changes(after)
+    for path in sorted(current_changes.keys() - previous_changes.keys()):
+        lines.append(f"- Added working-tree change: `{current_changes[path]} {path}`")
+        changes_found = True
+    for path in sorted(previous_changes.keys() - current_changes.keys()):
+        lines.append(f"- Resolved working-tree change: `{previous_changes[path]} {path}`")
+        changes_found = True
+    for path in sorted(current_changes.keys() & previous_changes.keys()):
+        if previous_changes[path] != current_changes[path]:
+            lines.append(
+                f"- Working-tree status changed: `{path}` "
+                f"(`{previous_changes[path]}` → `{current_changes[path]}`)"
+            )
+            changes_found = True
+
+    previous_actions = _string_list(before, "next_actions")
+    current_actions = _string_list(after, "next_actions")
+    for action in sorted(current_actions - previous_actions):
+        lines.append(f"- Added next action: {action}")
+        changes_found = True
+    for action in sorted(previous_actions - current_actions):
+        lines.append(f"- Removed next action: {action}")
+        changes_found = True
+
+    previous_commit_hashes = {commit[0] for commit in _commits(before)}
+    for short_hash, subject in _commits(after):
+        if short_hash not in previous_commit_hashes:
+            lines.append(f"- New recent commit: `{short_hash}` {subject}")
+            changes_found = True
+
+    if not changes_found:
+        lines.append("No changes found between these snapshots.")
+    lines.append("")
+    return "\n".join(lines)
 
 
 def _sync_summary(snapshot: RepositorySnapshot) -> str:

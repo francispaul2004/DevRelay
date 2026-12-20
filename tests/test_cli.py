@@ -258,6 +258,64 @@ class CliTests(unittest.TestCase):
             self.assertIn("Handoff is not valid JSON", errors.getvalue())
             self.assertNotIn("Traceback", errors.getvalue())
 
+    def test_compare_explains_session_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            before = Path(directory) / "before.json"
+            after = Path(directory) / "after.json"
+            before.write_text(
+                json.dumps(
+                    {
+                        "repository_name": "demo",
+                        "branch": "main",
+                        "head": "abc1234",
+                        "changes": [{"path": "notes.md", "status": "??"}],
+                        "next_actions": ["Review notes"],
+                        "recent_commits": [{"short_hash": "abc1234", "subject": "Start"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            after.write_text(
+                json.dumps(
+                    {
+                        "repository_name": "demo",
+                        "branch": "work/notes",
+                        "head": "def5678",
+                        "changes": [{"path": "README.md", "status": " M"}],
+                        "next_actions": ["Run tests"],
+                        "recent_commits": [
+                            {"short_hash": "def5678", "subject": "Update notes"},
+                            {"short_hash": "abc1234", "subject": "Start"},
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            output = StringIO()
+
+            with redirect_stdout(output):
+                result = main(["compare", str(before), str(after)])
+
+            self.assertEqual(result, 0)
+            self.assertIn("Branch: `main` → `work/notes`", output.getvalue())
+            self.assertIn("Resolved working-tree change: `?? notes.md`", output.getvalue())
+            self.assertIn("Added working-tree change: ` M README.md`", output.getvalue())
+            self.assertIn("Added next action: Run tests", output.getvalue())
+            self.assertIn("New recent commit: `def5678` Update notes", output.getvalue())
+
+    def test_compare_reports_invalid_handoff_without_traceback(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            handoff = Path(directory) / "handoff.json"
+            handoff.write_text("[]", encoding="utf-8")
+            errors = StringIO()
+
+            with redirect_stderr(errors):
+                result = main(["compare", str(handoff), str(handoff)])
+
+            self.assertEqual(result, 2)
+            self.assertIn("Handoff must be a JSON object", errors.getvalue())
+            self.assertNotIn("Traceback", errors.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
