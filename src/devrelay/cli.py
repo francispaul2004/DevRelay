@@ -12,7 +12,12 @@ import tempfile
 from . import __version__
 from .config import ConfigurationError, load_config
 from .git import GitRepositoryError, capture_snapshot, repository_root
-from .render import render_json, render_markdown, render_snapshot_comparison
+from .render import (
+    render_json,
+    render_markdown,
+    render_resume_commands,
+    render_snapshot_comparison,
+)
 from .verify import run_verification_commands
 
 
@@ -67,6 +72,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     compare.add_argument("before", help="Path to the earlier JSON handoff.")
     compare.add_argument("after", help="Path to the later JSON handoff.")
+
+    resume = commands.add_parser(
+        "resume", help="Generate shell-safe commands for a JSON handoff."
+    )
+    resume.add_argument("handoff", help="Path to a JSON handoff created by snapshot.")
     return parser
 
 
@@ -151,6 +161,15 @@ def main(arguments: list[str] | None = None) -> int:
             print(f"devrelay: {error}", file=sys.stderr)
             return 2
         sys.stdout.write(render_snapshot_comparison(before, after))
+        return 0
+
+    if options.command == "resume":
+        try:
+            handoff = _read_handoff(Path(options.handoff))
+            sys.stdout.write(render_resume_commands(handoff))
+        except (HandoffCheckError, ValueError) as error:
+            print(f"devrelay: {error}", file=sys.stderr)
+            return 2
         return 0
 
     if options.recent is not None and options.recent < 0:

@@ -21,7 +21,7 @@ Each scheduled run should complete at most one unchecked item, including tests a
 
 - [x] Add a structured "next actions" section supplied by CLI flags or config.
 - [x] Compare two snapshots and explain what changed between sessions.
-- [ ] Generate shell-safe resume commands without executing them.
+- [x] Generate shell-safe resume commands without executing them.
 - [ ] Add redaction rules for paths and user-defined sensitive patterns.
 
 ## 0.4 — GitHub collaboration

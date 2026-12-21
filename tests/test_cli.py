@@ -316,6 +316,68 @@ class CliTests(unittest.TestCase):
             self.assertIn("Handoff must be a JSON object", errors.getvalue())
             self.assertNotIn("Traceback", errors.getvalue())
 
+    def test_resume_generates_shell_safe_commands(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            handoff = Path(directory) / "handoff.json"
+            handoff.write_text(
+                json.dumps(
+                    {
+                        "repository_root": "/tmp/a path; touch unwanted",
+                        "branch": "work/notes; touch unwanted",
+                        "head": "abc1234",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            output = StringIO()
+
+            with redirect_stdout(output):
+                result = main(["resume", str(handoff)])
+
+            self.assertEqual(result, 0)
+            self.assertEqual(
+                output.getvalue(),
+                "# Resume commands\n\n"
+                "git -C '/tmp/a path; touch unwanted' fetch --all --prune\n"
+                "git -C '/tmp/a path; touch unwanted' switch -- 'work/notes; touch unwanted'\n"
+                "git -C '/tmp/a path; touch unwanted' status --short\n"
+                "git -C '/tmp/a path; touch unwanted' log -5 --oneline\n",
+            )
+
+    def test_resume_uses_saved_head_for_detached_handoff(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            handoff = Path(directory) / "handoff.json"
+            handoff.write_text(
+                json.dumps(
+                    {
+                        "repository_root": "/tmp/project",
+                        "branch": "(detached HEAD)",
+                        "head": "abc1234",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            output = StringIO()
+
+            with redirect_stdout(output):
+                result = main(["resume", str(handoff)])
+
+            self.assertEqual(result, 0)
+            self.assertIn("switch --detach abc1234", output.getvalue())
+
+    def test_resume_reports_incomplete_handoff_without_traceback(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            handoff = Path(directory) / "handoff.json"
+            handoff.write_text(json.dumps({"branch": "main"}), encoding="utf-8")
+            errors = StringIO()
+
+            with redirect_stderr(errors):
+                result = main(["resume", str(handoff)])
+
+            self.assertEqual(result, 2)
+            self.assertIn("Handoff does not contain a repository_root path", errors.getvalue())
+            self.assertNotIn("Traceback", errors.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
