@@ -25,6 +25,7 @@ PYTHONPATH=src python3 -m devrelay snapshot --repo . --output HANDOFF.md
 PYTHONPATH=src python3 -m devrelay snapshot --repo . --next-action "Review tests"
 PYTHONPATH=src python3 -m devrelay check handoff.json --max-age 24
 PYTHONPATH=src python3 -m devrelay compare before.json handoff.json
+PYTHONPATH=src python3 -m devrelay resume handoff.json
 ```
 
 For an editable installation:
@@ -90,6 +91,16 @@ working-tree entries, next actions, and recent commits:
 
 ```bash
 PYTHONPATH=src python3 -m devrelay compare earlier-handoff.json later-handoff.json
+```
+
+## Generating resume commands
+
+Use a JSON handoff to print commands for returning to its saved repository and
+branch. The commands are shell-quoted and printed for review; DevRelay does not
+run them.
+
+```bash
+PYTHONPATH=src python3 -m devrelay resume handoff.json
 ```
 
 ## TODO and FIXME markers

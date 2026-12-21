@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from collections.abc import Mapping
 
 from .models import RepositorySnapshot
@@ -102,6 +103,41 @@ def render_snapshot_comparison(
     if not changes_found:
         lines.append("No changes found between these snapshots.")
     lines.append("")
+    return "\n".join(lines)
+
+
+def render_resume_commands(snapshot: Mapping[str, object]) -> str:
+    """Render shell-safe commands for returning to a saved repository state."""
+
+    repository_root = snapshot.get("repository_root")
+    if not isinstance(repository_root, str) or not repository_root:
+        raise ValueError("Handoff does not contain a repository_root path")
+
+    branch = snapshot.get("branch")
+    if not isinstance(branch, str) or not branch:
+        raise ValueError("Handoff does not contain a branch name")
+
+    head = snapshot.get("head")
+    if head is not None and (not isinstance(head, str) or not head):
+        raise ValueError("Handoff contains an invalid HEAD value")
+
+    def command(*arguments: str) -> str:
+        return shlex.join(("git", "-C", repository_root, *arguments))
+
+    lines = ["# Resume commands", ""]
+    lines.append(command("fetch", "--all", "--prune"))
+    if branch == "(detached HEAD)":
+        if head:
+            lines.append(command("switch", "--detach", head))
+    else:
+        lines.append(command("switch", "--", branch))
+    lines.extend(
+        [
+            command("status", "--short"),
+            command("log", "-5", "--oneline"),
+            "",
+        ]
+    )
     return "\n".join(lines)
 
 
