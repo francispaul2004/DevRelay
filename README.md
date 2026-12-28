@@ -103,6 +103,20 @@ run them.
 PYTHONPATH=src python3 -m devrelay resume handoff.json
 ```
 
+## Redacting snapshot text
+
+Configure literal, case-sensitive values to replace with `[REDACTED]` in all
+snapshot text fields before Markdown or JSON rendering:
+
+```json
+{"redaction": {"paths": ["/Users/example/project"], "patterns": ["private-value"]}}
+```
+
+Both lists use exact substring matching, not glob or regular-expression syntax.
+Review output before sharing: only configured literals are removed, and variants
+must be listed separately. Redacting the repository path or branch also makes the
+generated resume commands unsuitable for direct use until those values are restored.
+
 ## TODO and FIXME markers
 
 Snapshots include TODO and FIXME lines from tracked UTF-8 files. Exclude generated or

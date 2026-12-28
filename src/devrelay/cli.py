@@ -11,6 +11,7 @@ import tempfile
 
 from . import __version__
 from .config import ConfigurationError, load_config
+from .redact import redact_snapshot
 from .git import GitRepositoryError, capture_snapshot, repository_root
 from .render import (
     render_json,
@@ -195,6 +196,7 @@ def main(arguments: list[str] | None = None) -> int:
             marker_exclusions=config.marker_exclusions,
             next_actions=next_actions,
         )
+        snapshot = redact_snapshot(snapshot, config.redaction_paths + config.redaction_patterns)
         content = render_json(snapshot) if output_format == "json" else render_markdown(snapshot)
         if options.output:
             _atomic_write(Path(options.output), content)

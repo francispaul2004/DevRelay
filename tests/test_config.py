@@ -60,6 +60,13 @@ class ConfigurationTests(unittest.TestCase):
             ):
                 load_config(Path(directory))
 
+    def test_rejects_invalid_redaction_values(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            for value in ([""], "secret", [3]):
+                self.write_config(directory, {"redaction": {"patterns": value}})
+                with self.assertRaisesRegex(ConfigurationError, "redaction.patterns"):
+                    load_config(Path(directory))
+
     def test_rejects_unknown_keys(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             self.write_config(directory, {"snapshot": {"output": "handoff.md"}})
