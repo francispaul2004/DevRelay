@@ -24,6 +24,8 @@ class SnapshotConfig:
     verification_commands: tuple[tuple[str, ...], ...] = ()
     marker_exclusions: tuple[str, ...] = ()
     next_actions: tuple[str, ...] = ()
+    redaction_paths: tuple[str, ...] = ()
+    redaction_patterns: tuple[str, ...] = ()
 
 
 def _invalid(path: Path, message: str) -> ConfigurationError:
@@ -52,7 +54,7 @@ def load_config(repository_root: Path) -> SnapshotConfig:
 
     root = _object(payload, path, "top level")
     unknown_root = sorted(
-        set(root) - {"snapshot", "verification", "markers", "next_actions"}
+        set(root) - {"snapshot", "verification", "markers", "next_actions", "redaction"}
     )
     if unknown_root:
         raise _invalid(path, f"unknown top-level key: {unknown_root[0]}")
@@ -108,10 +110,23 @@ def load_config(repository_root: Path) -> SnapshotConfig:
     ):
         raise _invalid(path, "next_actions must be an array of non-empty strings")
 
+    redaction = _object(root.get("redaction", {}), path, "redaction")
+    unknown_redaction = sorted(set(redaction) - {"paths", "patterns"})
+    if unknown_redaction:
+        raise _invalid(path, f"unknown redaction key: {unknown_redaction[0]}")
+    for key in ("paths", "patterns"):
+        values = redaction.get(key, [])
+        if not isinstance(values, list) or any(
+            not isinstance(value, str) or not value for value in values
+        ):
+            raise _invalid(path, f"redaction.{key} must be an array of non-empty strings")
+
     return SnapshotConfig(
         format=output_format,
         recent=recent,
         verification_commands=tuple(validated_commands),
         marker_exclusions=tuple(exclusions),
         next_actions=tuple(next_actions),
+        redaction_paths=tuple(redaction.get("paths", [])),
+        redaction_patterns=tuple(redaction.get("patterns", [])),
     )

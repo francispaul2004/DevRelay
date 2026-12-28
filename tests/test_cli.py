@@ -38,6 +38,26 @@ class CliTests(unittest.TestCase):
             self.assertEqual(payload["staged_diff"]["files_changed"], 0)
             self.assertEqual(payload["unstaged_diff"]["additions"], 0)
 
+    def test_redacts_configured_literals_in_both_formats(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repository = self.make_repository(directory)
+            (repository / ".devrelay.json").write_text(json.dumps({
+                "redaction": {"paths": [str(repository.resolve())], "patterns": ['secret"value', "secret"]},
+                "next_actions": ['Review secret"value'],
+            }), encoding="utf-8")
+            for output_format in ("json", "markdown"):
+                output = StringIO()
+                with redirect_stdout(output):
+                    result = main(["snapshot", "--repo", str(repository), "--format", output_format])
+                self.assertEqual(result, 0)
+                self.assertNotIn(str(repository.resolve()), output.getvalue())
+                self.assertNotIn("secret", output.getvalue())
+                self.assertIn("[REDACTED]", output.getvalue())
+                if output_format == "json":
+                    payload = json.loads(output.getvalue())
+                    self.assertEqual(payload["repository_root"], "[REDACTED]")
+                    self.assertEqual(payload["next_actions"], ["Review [REDACTED]"])
+
     def test_writes_output_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             repository = self.make_repository(directory)
